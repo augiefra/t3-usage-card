@@ -1,0 +1,62 @@
+# T3 Usage Card
+
+An always-visible usage card at the bottom of the [T3 Code](https://github.com/pingdotgg/t3code) sidebar. It shows what you spent today and how much of your rate limits you've used, for every connected provider (Codex, Claude, Antigravity, and more), as small bars.
+
+## Features
+
+- **Today's spend**: the total, then each provider. Providers without rate limits show their 7-day spend instead.
+- **Rate limits as bars**: 5-hour, weekly, monthly and per-model limits (such as Claude's weekly Fable limit), with the next reset time. A bar turns red at 80% used.
+- **Used / Remaining toggle**: it's the same setting as T3 Code's own usage panel, so both stay in sync.
+- **Compact view**: one line per provider with stacked bars and the percentage of its tightest limit. Hover a line for the details. The button next to the Usage icon switches views, and the card remembers your choice.
+- **Provider colors**: Codex black, Claude orange, Antigravity blue. Other providers use the colors T3 Code gives them.
+- **Light on your limits**: the card refreshes every 3 minutes and when you come back to the window, from the data T3 Code already has. It never forces a rate-limit check.
+- **Follows T3 Code's language**: English, plus a French translation.
+
+## How it works
+
+T3 Code's desktop app can load a [custom frontend](https://github.com/pingdotgg/t3code/blob/main/docs/user/custom-frontends.md) instead of its built-in one. This repository holds a small patch to T3 Code's web app: one new component and two lines in the sidebar. You can read it in [`patches/usage-card.patch`](patches/usage-card.patch).
+
+`install.sh` downloads the source of the exact T3 Code version you have installed, applies the patch, checks it, builds it, and puts the result in `~/.t3-usage-card/frontend`. Your servers, agents and settings are untouched.
+
+## Requirements
+
+- macOS with the T3 Code desktop app (Nightly or stable). Your version needs a matching release tag in T3 Code's repository. Published builds have one, though a Nightly's tag can show up a little after the app update.
+- git and python3, from the Xcode command line tools: `xcode-select --install`
+- [Vite+](https://viteplus.dev/guide/): `curl -fsSL https://vite.plus | bash`
+
+## Install
+
+```sh
+git clone https://github.com/augiefra/t3-usage-card.git
+cd t3-usage-card
+./install.sh --auto-update
+```
+
+The first run takes about a minute. Then, once, in T3 Code: open **View → Use Custom Frontend…**, paste `~/.t3-usage-card/frontend` (the script prints the full path), and choose **Trust and Use**.
+
+## Updates
+
+The custom frontend has to match your T3 Code version, and Nightly updates almost every day.
+
+- With `--auto-update`, a small macOS background agent rebuilds the card whenever T3 Code updates, and checks once an hour as a fallback. T3 Code reloads its window by itself when the new build lands, and you get a notification.
+- If the patch doesn't apply to a new version, or the checks or build fail, nothing is installed and T3 Code keeps the previous card. You get one notification for that version.
+- Without `--auto-update`, run `./install.sh` after each T3 Code update.
+- Log: `~/.t3-usage-card/update.log`
+
+Note that an automatic update reloads the T3 Code window, even while you're typing.
+
+## Uninstall
+
+1. In T3 Code, choose **View → Restore Bundled Frontend**.
+2. Run `./install.sh --remove-auto-update`.
+3. Delete `~/.t3-usage-card`.
+
+## Safety
+
+A custom frontend runs with your desktop app's permissions: it can read your conversations and run commands through T3 Code. Read the patch before you trust it, and only install from a copy of this repository you trust.
+
+This project isn't affiliated with T3 Tools. It was last checked against T3 Code `0.1.16-nightly.20261212.6106`.
+
+## License
+
+MIT. T3 Code is © T3 Tools Inc., also under the MIT license.
