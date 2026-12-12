@@ -2,13 +2,19 @@
 
 An always-visible usage card at the bottom of the [T3 Code](https://github.com/pingdotgg/t3code) sidebar. It shows what you spent today and how much of your rate limits you've used, for every connected provider (Codex, Claude, Antigravity, and more), as small bars.
 
+## Screenshots
+
+| Detailed · Used | Detailed · Left | Compact |
+| --- | --- | --- |
+| ![Detailed card showing the daily spend breakdown and quota used](screenshots/detailed-used.png) | ![Detailed card showing the daily spend breakdown and quota left](screenshots/detailed-left.png) | ![Compact card showing total daily spend and one row per provider](screenshots/compact.png) |
+
 ## Features
 
 - **Today's spend**: the total, then each provider. Providers without rate limits show their 7-day spend instead.
 - **Rate limits as bars**: 5-hour, weekly, monthly and per-model limits (such as Claude's weekly Fable limit), with the next reset time. A bar turns red at 80% used.
-- **Used / Remaining toggle**: it's the same setting as T3 Code's own usage panel, so both stay in sync.
+- **Used / Left toggle**: it's the same setting as T3 Code's own usage panel, so both stay in sync.
 - **Compact view**: one line per provider with stacked bars and the percentage of its tightest limit. Hover a line for the details. The button next to the Usage icon switches views, and the card remembers your choice.
-- **Provider colors**: Codex black, Claude orange, Antigravity blue. Other providers use the colors T3 Code gives them.
+- **Provider colors**: Codex black in light themes and white in dark themes, Claude orange, and Antigravity blue. Other providers use the colors T3 Code gives them.
 - **Light on your limits**: the card refreshes every 3 minutes and when you come back to the window, from the data T3 Code already has. It never forces a rate-limit check.
 - **Follows T3 Code's language**: English, plus a French translation.
 
