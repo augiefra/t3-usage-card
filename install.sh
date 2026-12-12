@@ -57,6 +57,16 @@ xml_escape() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' <<<"$1"; 
 install_agent() {
   [[ -n "$APP" ]] || fail "T3 Code app not found. Set T3_APP to its path."
   mkdir -p "$WORK" "${AGENT_PLIST:h}"
+  local work_abs="${WORK:A}"
+  local agent_script="$work_abs/install.sh"
+  if [[ "$SCRIPT" != "$agent_script" ]]; then
+    cp "$SCRIPT" "$agent_script"
+    chmod +x "$agent_script"
+  fi
+  if [[ "$REPO_DIR/patches" != "$work_abs/patches" ]]; then
+    rm -rf "$work_abs/patches"
+    cp -R "$REPO_DIR/patches" "$work_abs/patches"
+  fi
   cat >"$AGENT_PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -64,11 +74,11 @@ install_agent() {
 <dict>
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key>
-  <array><string>/bin/zsh</string><string>$(xml_escape "$SCRIPT")</string></array>
+  <array><string>/bin/zsh</string><string>$(xml_escape "$agent_script")</string></array>
   <key>EnvironmentVariables</key>
   <dict>
     <key>T3_USAGE_CARD_AUTO</key><string>1</string>
-    <key>T3_USAGE_CARD_HOME</key><string>$(xml_escape "$WORK")</string>
+    <key>T3_USAGE_CARD_HOME</key><string>$(xml_escape "$work_abs")</string>
     <key>T3_APP</key><string>$(xml_escape "$APP")</string>
   </dict>
   <key>WatchPaths</key>
@@ -80,14 +90,14 @@ install_agent() {
   <key>RunAtLoad</key><true/>
   <key>LowPriorityIO</key><true/>
   <key>Nice</key><integer>10</integer>
-  <key>StandardOutPath</key><string>$(xml_escape "$WORK")/update.log</string>
-  <key>StandardErrorPath</key><string>$(xml_escape "$WORK")/update.log</string>
+  <key>StandardOutPath</key><string>$(xml_escape "$work_abs")/update.log</string>
+  <key>StandardErrorPath</key><string>$(xml_escape "$work_abs")/update.log</string>
 </dict>
 </plist>
 EOF
   launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
   launchctl bootstrap "gui/$(id -u)" "$AGENT_PLIST"
-  log "✓ Automatic updates on. Log: $WORK/update.log"
+  log "✓ Automatic updates on. Log: $work_abs/update.log"
 }
 
 remove_agent() {
@@ -125,6 +135,7 @@ fi
 
 command -v vp >/dev/null || fail "Vite+ (vp) is missing. Install it with: curl -fsSL https://vite.plus | bash"
 command -v git >/dev/null || fail "git is missing. Install the Xcode command line tools: xcode-select --install"
+command -v python3 >/dev/null || fail "python3 is missing. Install the Xcode command line tools: xcode-select --install"
 
 LOCK="$WORK/.running"
 if ! mkdir "$LOCK" 2>/dev/null; then

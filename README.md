@@ -2,6 +2,8 @@
 
 An always-visible usage card at the bottom of the [T3 Code](https://github.com/pingdotgg/t3code) sidebar. It shows what you spent today and how much of your rate limits you've used, for every connected provider (Codex, Claude, Antigravity, and more), as small bars.
 
+> **macOS only** · Works with T3 Code Desktop (Nightly and stable).
+
 ## Screenshots
 
 | Detailed · Used | Detailed · Left | Compact |
@@ -44,7 +46,7 @@ The first run takes about a minute. Then, once, in T3 Code: open **View → Use 
 
 The custom frontend has to match your T3 Code version, and Nightly updates almost every day.
 
-- With `--auto-update`, a small macOS background agent rebuilds the card whenever T3 Code updates, and checks once an hour as a fallback. T3 Code reloads its window by itself when the new build lands, and you get a notification.
+- With `--auto-update`, a small macOS background agent rebuilds the card whenever T3 Code updates, and checks once an hour as a fallback. It copies `install.sh` and `patches/` into `~/.t3-usage-card`, so you can safely delete the cloned repository afterward. T3 Code reloads its window by itself when the new build lands, and you get a notification.
 - If the patch doesn't apply to a new version, or the checks or build fail, nothing is installed and T3 Code keeps the previous card. You get one notification for that version.
 - Without `--auto-update`, run `./install.sh` after each T3 Code update.
 - Log: `~/.t3-usage-card/update.log`
@@ -54,7 +56,7 @@ Note that an automatic update reloads the T3 Code window, even while you're typi
 ## Uninstall
 
 1. In T3 Code, choose **View → Restore Bundled Frontend**.
-2. Run `./install.sh --remove-auto-update`.
+2. Run `./install.sh --remove-auto-update` (or `~/.t3-usage-card/install.sh --remove-auto-update`).
 3. Delete `~/.t3-usage-card`.
 
 ## Safety
