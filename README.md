@@ -63,7 +63,7 @@ Note that an automatic update reloads the T3 Code window, even while you're typi
 
 A custom frontend runs with your desktop app's permissions: it can read your conversations and run commands through T3 Code. Read the patch before you trust it, and only install from a copy of this repository you trust.
 
-This project isn't affiliated with T3 Tools. It was last checked against T3 Code `0.1.16-nightly.20261212.6106`.
+This project isn't affiliated with T3 Tools. It was last checked against T3 Code `0.1.17-nightly.20261213.6158`.
 
 ## License
 
