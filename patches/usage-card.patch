@@ -20,10 +20,10 @@ index 41d7914b..13dabdb3 100644
    );
 diff --git a/apps/web/src/components/sidebar/SidebarUsageCard.tsx b/apps/web/src/components/sidebar/SidebarUsageCard.tsx
 new file mode 100644
-index 00000000..dee3897b
+index 00000000..b78c0abb
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarUsageCard.tsx
-@@ -0,0 +1,776 @@
+@@ -0,0 +1,877 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import {
 +  PROVIDER_DISPLAY_NAMES,
@@ -57,6 +57,7 @@ index 00000000..dee3897b
 +  ChevronDownIcon,
 +  ChevronsDownUpIcon,
 +  ChevronsUpDownIcon,
++  InfinityIcon,
 +  RotateCcwIcon,
 +} from "lucide-react";
 +import { memo, useEffect, useState } from "react";
@@ -329,6 +330,23 @@ index 00000000..dee3897b
 +  );
 +}
 +
++/** Auto-scaling power-of-10 token milestone (100K, 1M, 10M, …) for providers without rate limits. */
++const MIN_TOKEN_MILESTONE = 100_000;
++const MAX_TOKEN_MILESTONE = 1_000_000_000_000;
++
++function tokenMilestoneScale(tokens: number): number {
++  let scale = MIN_TOKEN_MILESTONE;
++  while (tokens > scale && scale < MAX_TOKEN_MILESTONE) {
++    scale *= 10;
++  }
++  return scale;
++}
++
++function tokenMilestonePercent(tokens: number, scale: number): number {
++  if (tokens <= 0 || scale <= 0) return 0;
++  return Math.max(2, Math.min(100, Math.round((tokens / scale) * 100)));
++}
++
 +/** One line per service: its bars stacked, and the share of the tightest limit. */
 +function CompactLimitRow({ summary }: { readonly summary: LimitSummary }) {
 +  const gt = useGT();
@@ -434,6 +452,91 @@ index 00000000..dee3897b
 +          scoped={summary.scopedIds.has(window.id)}
 +        />
 +      ))}
++    </div>
++  );
++}
++
++/** Provider without rate limits: infinity bar scaled to the current token decade (100K, 1M, …). */
++function UnlimitedProviderRow({
++  provider,
++  weekCost,
++  weekTokens,
++  metric,
++  compact,
++}: {
++  readonly provider: UsageProviderKind;
++  readonly weekCost: number;
++  readonly weekTokens: number;
++  readonly metric: UsageCardMetric;
++  readonly compact: boolean;
++}) {
++  const gt = useGT();
++  const locale = useLocale();
++  const presentation = PROVIDER_PRESENTATION[provider];
++  const color = driverColor(presentation.driverKind);
++  const scale = tokenMilestoneScale(weekTokens);
++  const fill = tokenMilestonePercent(weekTokens, scale);
++  const tokensLabel = formatTokens(weekTokens, locale);
++  const scaleLabel = formatTokens(scale, locale);
++  const displayValue =
++    metric === "cost" && weekCost > 0 ? formatMoney(weekCost, locale) : tokensLabel;
++  const detail =
++    weekCost > 0
++      ? gt`${{ tokens: tokensLabel }} / ${{ scale: scaleLabel }} tokens (${{ money: formatMoney(weekCost, locale) }}) over 7 days`
++      : gt`${{ tokens: tokensLabel }} / ${{ scale: scaleLabel }} tokens over 7 days`;
++  const ariaLabel = `${presentation.label}: ${detail}`;
++
++  if (compact) {
++    return (
++      <SharedTooltipTrigger
++        side="right"
++        label={
++          <div className="flex flex-col gap-0.5 text-left">
++            <div className="font-medium">{presentation.label}</div>
++            <div className="tabular-nums">{detail}</div>
++          </div>
++        }
++        render={
++          <div
++            role="img"
++            aria-label={ariaLabel}
++            className="grid cursor-default grid-cols-[0.75rem_1fr_auto] items-center gap-2 text-xs whitespace-nowrap"
++          />
++        }
++      >
++        <ProviderMark driver={presentation.driverKind} displayName={presentation.label} />
++        <LimitBar displayed={fill} used={0} color={color} />
++        <span className="min-w-10 text-right tabular-nums">{displayValue}</span>
++      </SharedTooltipTrigger>
++    );
++  }
++
++  return (
++    <div className="flex flex-col gap-1">
++      <div className="flex min-w-0 items-center gap-1.5">
++        <ProviderMark driver={presentation.driverKind} displayName={presentation.label} />
++        <span className="min-w-12 flex-1 truncate">{presentation.label}</span>
++        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
++          {gt({ context: "usage limit window length, short" })`7d`}
++        </span>
++      </div>
++      <SharedTooltipTrigger
++        side="right"
++        label={ariaLabel}
++        render={
++          <div
++            role="img"
++            aria-label={ariaLabel}
++            className="grid cursor-default grid-cols-[2.5rem_1fr_auto] items-center gap-1.5 text-xs whitespace-nowrap"
++          />
++        }
++      >
++        <span className="flex items-center text-muted-foreground">
++          <InfinityIcon aria-hidden className="size-3.5" />
++        </span>
++        <LimitBar displayed={fill} used={0} color={color} />
++        <span className="min-w-10 text-right tabular-nums">{displayValue}</span>
++      </SharedTooltipTrigger>
 +    </div>
 +  );
 +}
@@ -600,10 +703,10 @@ index 00000000..dee3897b
 +    today?.byProvider.get(provider)?.totalTokens ?? 0;
 +  const todayOf = (provider: UsageProviderKind) =>
 +    metric === "cost" ? todayCostOf(provider) : todayTokensOf(provider);
-+  const weekOf = (provider: UsageProviderKind) => {
-+    const entry = merged.providers.find((item) => item.provider === provider);
-+    return metric === "cost" ? (entry?.costUsd ?? 0) : (entry?.totalTokens ?? 0);
-+  };
++  const weekCostOf = (provider: UsageProviderKind) =>
++    merged.providers.find((item) => item.provider === provider)?.costUsd ?? 0;
++  const weekTokensOf = (provider: UsageProviderKind) =>
++    merged.providers.find((item) => item.provider === provider)?.totalTokens ?? 0;
 +  const crossTooltip = (costUsd: number, totalTokens: number) =>
 +    metric === "cost"
 +      ? gt`${{ tokens: formatTokens(totalTokens, locale) }} tokens`
@@ -709,16 +812,14 @@ index 00000000..dee3897b
 +  );
 +
 +  const unlimitedRows = unlimited.map((provider) => (
-+    <div key={provider} className="flex min-w-0 items-center gap-1.5">
-+      <ProviderMark
-+        driver={PROVIDER_PRESENTATION[provider].driverKind}
-+        displayName={PROVIDER_PRESENTATION[provider].label}
-+      />
-+      <span className="min-w-12 flex-1 truncate">{PROVIDER_PRESENTATION[provider].label}</span>
-+      <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">
-+        {gt`${{ amount: formatUsageMetric(weekOf(provider), metric, locale, true) }} over 7 days`}
-+      </span>
-+    </div>
++    <UnlimitedProviderRow
++      key={provider}
++      provider={provider}
++      weekCost={weekCostOf(provider)}
++      weekTokens={weekTokensOf(provider)}
++      metric={metric}
++      compact={compact}
++    />
 +  ));
 +
 +  if (compact) {

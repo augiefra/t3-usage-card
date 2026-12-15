@@ -54,6 +54,30 @@
         "count"
       ],
       " tokens"
+    ],
+    "deaffc62f326e6be": [
+      [
+        "tokens"
+      ],
+      " / ",
+      [
+        "scale"
+      ],
+      " tokens (",
+      [
+        "money"
+      ],
+      ") over 7 days"
+    ],
+    "329f50e5007129d6": [
+      [
+        "tokens"
+      ],
+      " / ",
+      [
+        "scale"
+      ],
+      " tokens over 7 days"
     ]
   },
   "fr": {
@@ -111,6 +135,30 @@
         "count"
       ],
       " tokens"
+    ],
+    "deaffc62f326e6be": [
+      [
+        "tokens"
+      ],
+      " / ",
+      [
+        "scale"
+      ],
+      " tokens (",
+      [
+        "money"
+      ],
+      ") sur 7 jours"
+    ],
+    "329f50e5007129d6": [
+      [
+        "tokens"
+      ],
+      " / ",
+      [
+        "scale"
+      ],
+      " tokens sur 7 jours"
     ]
   }
 }

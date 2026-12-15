@@ -12,7 +12,7 @@ An always-visible usage card at the bottom of the [T3 Code](https://github.com/p
 
 ## Features
 
-- **Today's usage ($ or tokens)**: the total and per-provider breakdown, with a **`$ | Tok`** toggle right next to the headline figure (or click the total in compact view to switch). Hover the total or any provider row to see the other metric (dollars ↔ tokens). Providers without rate limits show their 7-day spend or tokens instead.
+- **Today's usage ($ or tokens)**: the total and per-provider breakdown, with a **`$ | Tok`** toggle right next to the headline figure (or click the total in compact view to switch). Hover the total or any provider row to see the other metric (dollars ↔ tokens). Providers without rate limits (such as free OpenCode) appear in the same layout with an **`∞`** bar scaled to the current token decade (`100K`, `1M`, `10M`, …).
 - **Rate limits as bars**: 5-hour, weekly, monthly and per-model limits (such as Claude's weekly Fable limit), with the next reset time. A bar turns red at 80% used.
 - **Used / Left toggle**: it's the same setting as T3 Code's own usage panel, so both stay in sync.
 - **Compact view**: one line per provider with stacked bars and the percentage of its tightest limit. Hover a line for the details. The button next to the Usage icon switches views, and the card remembers your choice.
