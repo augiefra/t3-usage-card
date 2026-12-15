@@ -45,8 +45,8 @@ fail() {
 find_app() {
   if [[ -n "${T3_APP:-}" ]]; then echo "$T3_APP"; return; fi
   local app
-  for app in "/Applications/T3 Code (Nightly).app" "/Applications/T3 Code.app" \
-             "$HOME/Applications/T3 Code (Nightly).app" "$HOME/Applications/T3 Code.app"; do
+  for app in "/Applications/T3 Code (Nightly).app" "/Applications/T3 Code (Beta).app" "/Applications/T3 Code.app" \
+             "$HOME/Applications/T3 Code (Nightly).app" "$HOME/Applications/T3 Code (Beta).app" "$HOME/Applications/T3 Code.app"; do
     [[ -d "$app" ]] && { echo "$app"; return; }
   done
 }
@@ -118,7 +118,7 @@ for arg in "$@"; do
   esac
 done
 
-if [[ -n "$APP" ]]; then
+if [[ -n "$APP" && -f "$APP/Contents/Info.plist" ]]; then
   VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist" 2>/dev/null || true)
 fi
 [[ -n "${VERSION:-}" ]] || VERSION=$(cat "$T3_STATE/desktop-last-started-version" 2>/dev/null || true)

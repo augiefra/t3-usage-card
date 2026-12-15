@@ -20,10 +20,10 @@ index 41d7914b..13dabdb3 100644
    );
 diff --git a/apps/web/src/components/sidebar/SidebarUsageCard.tsx b/apps/web/src/components/sidebar/SidebarUsageCard.tsx
 new file mode 100644
-index 00000000..f7471a73
+index 00000000..dee3897b
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarUsageCard.tsx
-@@ -0,0 +1,669 @@
+@@ -0,0 +1,776 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import {
 +  PROVIDER_DISPLAY_NAMES,
@@ -39,7 +39,7 @@ index 00000000..f7471a73
 +  useClientSettings,
 +  usePrimarySettings,
 +} from "../../hooks/useSettings";
-+import { makeWindow } from "@t3tools/shared/usageFormat";
++import { formatCount, formatTokens, makeWindow } from "@t3tools/shared/usageFormat";
 +import {
 +  collectLimitAccounts,
 +  collectLimitPools,
@@ -76,6 +76,9 @@ index 00000000..f7471a73
 +/** Spend is re-read this often while the sidebar and window are visible. */
 +const SPEND_REFRESH_MS = 3 * 60_000;
 +const COMPACT_KEY = "t3code:sidebar-usage-card:compact";
++const METRIC_KEY = "t3code:sidebar-usage-card:metric";
++const UsageCardMetric = Schema.Literals(["cost", "tokens"]);
++type UsageCardMetric = typeof UsageCardMetric.Type;
 +
 +/** Bars turn red from this share used, whichever way the limits are shown. */
 +const HOT_PERCENT = 80;
@@ -113,6 +116,20 @@ index 00000000..f7471a73
 +    moneyFormatters.set(locale, formatter);
 +  }
 +  return formatter.format(value);
++}
++/** Formats either dollars or compact tokens according to the chosen metric. */
++function formatUsageMetric(
++  value: number,
++  metric: UsageCardMetric,
++  locale: string,
++  unitOnSmallTokens = false,
++): string {
++  if (metric === "cost") return formatMoney(value, locale);
++  const formatted = formatTokens(value, locale);
++  if (unitOnSmallTokens && Math.abs(Math.round(value)) < 1e3) {
++    return `${formatted} tok`;
++  }
++  return formatted;
 +}
 +const SPEND_COLLAPSED_KEY = "t3code:sidebar-usage-card:spend-collapsed";
 +
@@ -421,6 +438,47 @@ index 00000000..f7471a73
 +  );
 +}
 +
++/** Switches the top usage total and breakdown between dollars and tokens. */
++function SpendMetricToggle({
++  metric,
++  onChange,
++}: {
++  readonly metric: UsageCardMetric;
++  readonly onChange: (next: UsageCardMetric) => void;
++}) {
++  const gt = useGT();
++  const optionClass = (active: boolean) =>
++    active
++      ? "rounded-sm bg-card px-1.5 text-foreground shadow-xs ring-1 ring-border/60 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
++      : "rounded-sm px-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
++  return (
++    <div
++      role="group"
++      aria-label={gt`Show usage as`}
++      className="flex shrink-0 items-center rounded-md bg-muted p-0.5 text-xs ring-1 ring-border/40"
++    >
++      <button
++        type="button"
++        aria-label={gt`Show dollars`}
++        aria-pressed={metric === "cost"}
++        onClick={() => onChange("cost")}
++        className={optionClass(metric === "cost")}
++      >
++        $
++      </button>
++      <button
++        type="button"
++        aria-label={gt`Show tokens`}
++        aria-pressed={metric === "tokens"}
++        onClick={() => onChange("tokens")}
++        className={optionClass(metric === "tokens")}
++      >
++        {gt({ context: "usage shown as token count, short" })`Tok`}
++      </button>
++    </div>
++  );
++}
++
 +/** Shows limits as the share used or the share left; it is T3's own setting, so every view follows. */
 +function LimitModeToggle() {
 +  const gt = useGT();
@@ -430,13 +488,13 @@ index 00000000..f7471a73
 +  };
 +  const optionClass = (active: boolean) =>
 +    active
-+      ? "rounded-sm bg-card px-1.5 text-foreground shadow-xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
++      ? "rounded-sm bg-card px-1.5 text-foreground shadow-xs ring-1 ring-border/60 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
 +      : "rounded-sm px-1.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 +  return (
 +    <div
 +      role="group"
 +      aria-label={gt`Show limits as`}
-+      className="flex shrink-0 items-center rounded-md bg-muted p-0.5 text-xs"
++      className="flex shrink-0 items-center rounded-md bg-muted p-0.5 text-xs ring-1 ring-border/40"
 +    >
 +      <button
 +        type="button"
@@ -484,6 +542,7 @@ index 00000000..f7471a73
 +  );
 +
 +  const [compact, setCompact] = useLocalStorage(COMPACT_KEY, false, Schema.Boolean);
++  const [metric, setMetric] = useLocalStorage(METRIC_KEY, "cost", UsageCardMetric);
 +
 +  const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
 +  const limits = collectLimitPools(collectLimitAccounts(presentations), now).flatMap((pool) => {
@@ -532,10 +591,23 @@ index 00000000..f7471a73
 +  }, [sidebarVisible, readableKey, window]);
 +
 +  const today = merged.daily.find((day) => day.day === window.untilDay);
-+  const todayTotal = today?.costUsd ?? 0;
-+  const todayOf = (provider: UsageProviderKind) => today?.byProvider.get(provider)?.costUsd ?? 0;
-+  const weekOf = (provider: UsageProviderKind) =>
-+    merged.providers.find((entry) => entry.provider === provider)?.costUsd ?? 0;
++  const todayCost = today?.costUsd ?? 0;
++  const todayTokens = today?.totalTokens ?? 0;
++  const todayTotal = metric === "cost" ? todayCost : todayTokens;
++  const todayCostOf = (provider: UsageProviderKind) =>
++    today?.byProvider.get(provider)?.costUsd ?? 0;
++  const todayTokensOf = (provider: UsageProviderKind) =>
++    today?.byProvider.get(provider)?.totalTokens ?? 0;
++  const todayOf = (provider: UsageProviderKind) =>
++    metric === "cost" ? todayCostOf(provider) : todayTokensOf(provider);
++  const weekOf = (provider: UsageProviderKind) => {
++    const entry = merged.providers.find((item) => item.provider === provider);
++    return metric === "cost" ? (entry?.costUsd ?? 0) : (entry?.totalTokens ?? 0);
++  };
++  const crossTooltip = (costUsd: number, totalTokens: number) =>
++    metric === "cost"
++      ? gt`${{ tokens: formatTokens(totalTokens, locale) }} tokens`
++      : gt`${{ money: formatMoney(costUsd, locale) }} · ${{ count: formatCount(totalTokens, locale) }} tokens`;
 +  const spendProviders = providersWithUsage(merged.providers).toSorted(
 +    (left, right) => todayOf(right) - todayOf(left),
 +  );
@@ -577,9 +649,27 @@ index 00000000..f7471a73
 +        spendLoading ? (
 +          <span aria-hidden className="h-4 w-12 rounded-sm bg-muted" />
 +        ) : (
-+          <span className="shrink-0 font-medium tabular-nums">
-+            {formatMoney(todayTotal, locale)}
-+          </span>
++          <SharedTooltipTrigger
++            side="right"
++            label={
++              <div className="flex flex-col gap-0.5 text-left tabular-nums">
++                <div>{crossTooltip(todayCost, todayTokens)}</div>
++                <div className="text-muted-foreground">
++                  {metric === "cost" ? gt`Show tokens` : gt`Show dollars`}
++                </div>
++              </div>
++            }
++            render={
++              <button
++                type="button"
++                aria-label={metric === "cost" ? gt`Show tokens` : gt`Show dollars`}
++                onClick={() => setMetric(metric === "cost" ? "tokens" : "cost")}
++                className="-mx-0.5 shrink-0 cursor-pointer rounded-sm px-1 text-xs font-semibold tabular-nums transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
++              />
++            }
++          >
++            {formatUsageMetric(todayTotal, metric, locale, true)}
++          </SharedTooltipTrigger>
 +        )
 +      ) : null}
 +      <SharedTooltipTrigger
@@ -626,7 +716,7 @@ index 00000000..f7471a73
 +      />
 +      <span className="min-w-12 flex-1 truncate">{PROVIDER_PRESENTATION[provider].label}</span>
 +      <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">
-+        {gt`${{ amount: formatMoney(weekOf(provider), locale) }} over 7 days`}
++        {gt`${{ amount: formatUsageMetric(weekOf(provider), metric, locale, true) }} over 7 days`}
 +      </span>
 +    </div>
 +  ));
@@ -648,17 +738,34 @@ index 00000000..f7471a73
 +      {header}
 +      {canReadSpend ? (
 +        <>
-+          {spendLoading ? (
-+            <div aria-hidden className="h-6 w-24 rounded-md bg-muted" />
-+          ) : (
-+            <div className="text-2xl leading-none font-medium tracking-tight tabular-nums">
-+              {formatMoney(todayTotal, locale)}
-+            </div>
-+          )}
++          <div className="flex items-center justify-between gap-2">
++            {spendLoading ? (
++              <div aria-hidden className="h-5 w-20 rounded-md bg-muted" />
++            ) : (
++              <SharedTooltipTrigger
++                side="right"
++                label={crossTooltip(todayCost, todayTokens)}
++                render={
++                  <div className="min-w-0 cursor-default truncate text-lg leading-none font-semibold tracking-tight tabular-nums" />
++                }
++              >
++                <span>{formatUsageMetric(todayTotal, metric, locale)}</span>
++                {metric === "tokens" ? (
++                  <span className="ml-1 text-xs font-normal text-muted-foreground">tok</span>
++                ) : null}
++              </SharedTooltipTrigger>
++            )}
++            <SpendMetricToggle metric={metric} onChange={setMetric} />
++          </div>
 +          {!spendCollapsed && spendProviders.length > 0 ? (
 +            <div className="flex flex-col gap-1">
 +              {spendProviders.map((provider) => (
-+                <div key={provider} className="flex min-w-0 items-center gap-1.5">
++                <SharedTooltipTrigger
++                  key={provider}
++                  side="right"
++                  label={crossTooltip(todayCostOf(provider), todayTokensOf(provider))}
++                  render={<div className="flex min-w-0 cursor-default items-center gap-1.5" />}
++                >
 +                  <ProviderMark
 +                    driver={PROVIDER_PRESENTATION[provider].driverKind}
 +                    displayName={PROVIDER_PRESENTATION[provider].label}
@@ -667,9 +774,9 @@ index 00000000..f7471a73
 +                    {PROVIDER_PRESENTATION[provider].label}
 +                  </span>
 +                  <span className="shrink-0 text-muted-foreground tabular-nums">
-+                    {formatMoney(todayOf(provider), locale)}
++                    {formatUsageMetric(todayOf(provider), metric, locale)}
 +                  </span>
-+                </div>
++                </SharedTooltipTrigger>
 +              ))}
 +            </div>
 +          ) : null}

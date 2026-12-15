@@ -2,7 +2,7 @@
 
 An always-visible usage card at the bottom of the [T3 Code](https://github.com/pingdotgg/t3code) sidebar. It shows what you spent today and how much of your rate limits you've used, for every connected provider (Codex, Claude, Antigravity, and more), as small bars.
 
-> **macOS only** · Works with T3 Code Desktop (Nightly and stable).
+> **macOS only** · Works with T3 Code Desktop (Nightly, Beta, and stable).
 
 ## Screenshots
 
@@ -12,7 +12,7 @@ An always-visible usage card at the bottom of the [T3 Code](https://github.com/p
 
 ## Features
 
-- **Today's spend**: the total, then each provider. Providers without rate limits show their 7-day spend instead.
+- **Today's usage ($ or tokens)**: the total and per-provider breakdown, with a **`$ | Tok`** toggle right next to the headline figure (or click the total in compact view to switch). Hover the total or any provider row to see the other metric (dollars ↔ tokens). Providers without rate limits show their 7-day spend or tokens instead.
 - **Rate limits as bars**: 5-hour, weekly, monthly and per-model limits (such as Claude's weekly Fable limit), with the next reset time. A bar turns red at 80% used.
 - **Used / Left toggle**: it's the same setting as T3 Code's own usage panel, so both stay in sync.
 - **Compact view**: one line per provider with stacked bars and the percentage of its tightest limit. Hover a line for the details. The button next to the Usage icon switches views, and the card remembers your choice.
@@ -28,7 +28,7 @@ T3 Code's desktop app can load a [custom frontend](https://github.com/pingdotgg/
 
 ## Requirements
 
-- macOS with the T3 Code desktop app (Nightly or stable). Your version needs a matching release tag in T3 Code's repository. Published builds have one, though a Nightly's tag can show up a little after the app update.
+- macOS with the T3 Code desktop app (Nightly, Beta, or stable). Your version needs a matching release tag in T3 Code's repository. Published builds have one, though a Nightly's tag can show up a little after the app update.
 - git and python3, from the Xcode command line tools: `xcode-select --install`
 - [Vite+](https://viteplus.dev/guide/): `curl -fsSL https://vite.plus | bash`
 

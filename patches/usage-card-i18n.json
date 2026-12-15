@@ -34,7 +34,27 @@
     "308f8fdc9489fa06": "Used",
     "94a967c066908240": "Left",
     "be72ca9b81844035": "Detailed view",
-    "9d6426f1f7393963": "Compact view"
+    "9d6426f1f7393963": "Compact view",
+    "19d5090a3c233afe": "Show usage as",
+    "89c8207d92134c84": "Show dollars",
+    "5c075fa0b9acf20d": "Show tokens",
+    "843ce22aaab17ee5": "Tok",
+    "c777dcec7fc957e8": [
+      [
+        "tokens"
+      ],
+      " tokens"
+    ],
+    "7afe8aef41dd4c1b": [
+      [
+        "money"
+      ],
+      " · ",
+      [
+        "count"
+      ],
+      " tokens"
+    ]
   },
   "fr": {
     "46abdabeb96abccd": [
@@ -71,6 +91,26 @@
     "308f8fdc9489fa06": "Utilisé",
     "94a967c066908240": "Restant",
     "be72ca9b81844035": "Vue détaillée",
-    "9d6426f1f7393963": "Vue compacte"
+    "9d6426f1f7393963": "Vue compacte",
+    "19d5090a3c233afe": "Afficher l’usage en",
+    "89c8207d92134c84": "Afficher en dollars",
+    "5c075fa0b9acf20d": "Afficher en tokens",
+    "843ce22aaab17ee5": "Tok",
+    "c777dcec7fc957e8": [
+      [
+        "tokens"
+      ],
+      " tokens"
+    ],
+    "7afe8aef41dd4c1b": [
+      [
+        "money"
+      ],
+      " · ",
+      [
+        "count"
+      ],
+      " tokens"
+    ]
   }
 }
