@@ -12,8 +12,9 @@ An always-visible usage card at the bottom of the [T3 Code](https://github.com/p
 
 ## Features
 
-- **Today's usage ($ or tokens)**: the total and per-provider breakdown, with a **`$ | Tok`** toggle right next to the headline figure (or click the total in compact view to switch). Hover the total or any provider row to see the other metric (dollars ↔ tokens). Providers without rate limits (such as free OpenCode) appear in the same layout with an **`∞`** bar scaled to the current token decade (`100K`, `1M`, `10M`, …).
-- **Rate limits as bars**: 5-hour, weekly, monthly and per-model limits (such as Claude's weekly Fable limit), with the next reset time. A bar turns red at 80% used.
+- **Today's usage ($ or tokens) & prompt cache**: the total, today's prompt cache line (**`⚡`** — dollars saved in `$` mode, cached tokens read + hit % in `Tok` mode, with the other metric on hover), and per-provider breakdown, with a **`$ | Tok`** toggle right next to the headline figure (or click the total in compact view to switch). Hover the total or any provider row to see the other metric (dollars ↔ tokens). Providers without rate limits (such as free OpenCode) appear in the same layout with an **`∞`** bar scaled to the current token decade (`100K`, `1M`, `10M`, …).
+- **Rate limits as pace-hatched bars**: 5-hour, weekly, monthly and per-model limits (such as Claude's weekly Fable limit), with the next reset clock time in the header and a precise reset countdown next to every bar (`47m`, `3h20`, `6d 14h`). Inspired by [`claude-mods`](https://github.com/augiefra/claude-mods), diagonal hatching shows the gap against elapsed time in the window: grey hatching after the bar while you have margin, amber when running ahead of the clock, and red when more than 15 points ahead or at 90% used.
+- **7-day run-out alert & daily budget**: when a weekly limit's pace would hit 100% before its reset, a compact warning (`⚠ Sun pm`) appears below the bar and in hover details; otherwise hovering shows the remaining daily budget until reset.
 - **Used / Left toggle**: it's the same setting as T3 Code's own usage panel, so both stay in sync.
 - **Compact view**: one line per provider with stacked bars and the percentage of its tightest limit. Hover a line for the details. The button next to the Usage icon switches views, and the card remembers your choice.
 - **Provider colors**: Codex black in light themes and white in dark themes, Claude orange, and Antigravity blue. Other providers use the colors T3 Code gives them.
@@ -63,7 +64,7 @@ Note that an automatic update reloads the T3 Code window, even while you're typi
 
 A custom frontend runs with your desktop app's permissions: it can read your conversations and run commands through T3 Code. Read the patch before you trust it, and only install from a copy of this repository you trust.
 
-This project isn't affiliated with T3 Tools. It was last checked against T3 Code `0.1.17-nightly.20261213.6158`.
+This project isn't affiliated with T3 Tools. It was last checked against T3 Code `0.1.16`.
 
 ## License
 

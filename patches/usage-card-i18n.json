@@ -78,6 +78,89 @@
         "scale"
       ],
       " tokens over 7 days"
+    ],
+    "b14897f71293afb1": [
+      "At this pace, runs out ",
+      [
+        "when"
+      ],
+      " (~",
+      [
+        "clock"
+      ],
+      ") before reset"
+    ],
+    "937eb23ed44b95a6": [
+      "~",
+      [
+        "perDay"
+      ],
+      "%/day left until reset"
+    ],
+    "bd27a37bf4a432cd": [
+      "Cache saved today: ",
+      [
+        "money"
+      ]
+    ],
+    "7a1e219db6d84954": [
+      "Cache: ",
+      [
+        "tokens"
+      ],
+      " read (",
+      [
+        "percent"
+      ],
+      "%)"
+    ],
+    "3e1131e9bea4bd63": [
+      "Cache: ",
+      [
+        "tokens"
+      ],
+      " read"
+    ],
+    "853e91201ad4b83f": "night",
+    "d91e6ece9f6b6414": "am",
+    "8b670c148a8c4895": "pm",
+    "d92490d3f142de1c": "eve",
+    "719985a9e7b2698d": [
+      [
+        "minutes"
+      ],
+      "m"
+    ],
+    "f886615cc0841b20": [
+      [
+        "hours"
+      ],
+      "h"
+    ],
+    "d0be7318c7ebf6b1": [
+      [
+        "hours"
+      ],
+      "h",
+      [
+        "minutes"
+      ]
+    ],
+    "3219ccbf5b756ddd": [
+      [
+        "days"
+      ],
+      "d"
+    ],
+    "fc797669afb5ad9d": [
+      [
+        "days"
+      ],
+      "d ",
+      [
+        "hours"
+      ],
+      "h"
     ]
   },
   "fr": {
@@ -159,6 +242,90 @@
         "scale"
       ],
       " tokens sur 7 jours"
+    ],
+    "b14897f71293afb1": [
+      "À ce rythme, à court ",
+      [
+        "when"
+      ],
+      " (~",
+      [
+        "clock"
+      ],
+      ") avant la remise à zéro"
+    ],
+    "937eb23ed44b95a6": [
+      "~",
+      [
+        "perDay"
+      ],
+      " % par jour restants jusqu’à la remise à zéro"
+    ],
+    "bd27a37bf4a432cd": [
+      "Cache : ",
+      [
+        "money"
+      ],
+      " économisés"
+    ],
+    "7a1e219db6d84954": [
+      "Cache : ",
+      [
+        "tokens"
+      ],
+      " lus (",
+      [
+        "percent"
+      ],
+      " %)"
+    ],
+    "3e1131e9bea4bd63": [
+      "Cache : ",
+      [
+        "tokens"
+      ],
+      " lus"
+    ],
+    "853e91201ad4b83f": "nuit",
+    "d91e6ece9f6b6414": "matin",
+    "8b670c148a8c4895": "ap.-m.",
+    "d92490d3f142de1c": "soir",
+    "719985a9e7b2698d": [
+      [
+        "minutes"
+      ],
+      "m"
+    ],
+    "f886615cc0841b20": [
+      [
+        "hours"
+      ],
+      "h"
+    ],
+    "d0be7318c7ebf6b1": [
+      [
+        "hours"
+      ],
+      "h",
+      [
+        "minutes"
+      ]
+    ],
+    "3219ccbf5b756ddd": [
+      [
+        "days"
+      ],
+      "j"
+    ],
+    "fc797669afb5ad9d": [
+      [
+        "days"
+      ],
+      "j ",
+      [
+        "hours"
+      ],
+      "h"
     ]
   }
 }

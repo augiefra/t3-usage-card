@@ -20,10 +20,10 @@ index 41d7914b..13dabdb3 100644
    );
 diff --git a/apps/web/src/components/sidebar/SidebarUsageCard.tsx b/apps/web/src/components/sidebar/SidebarUsageCard.tsx
 new file mode 100644
-index 00000000..b78c0abb
+index 00000000..75115bfb
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarUsageCard.tsx
-@@ -0,0 +1,877 @@
+@@ -0,0 +1,1215 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import {
 +  PROVIDER_DISPLAY_NAMES,
@@ -59,13 +59,15 @@ index 00000000..b78c0abb
 +  ChevronsUpDownIcon,
 +  InfinityIcon,
 +  RotateCcwIcon,
++  TriangleAlertIcon,
++  ZapIcon,
 +} from "lucide-react";
 +import { memo, useEffect, useState } from "react";
 +
 +import { appAtomRegistry } from "../../rpc/atomRegistry";
 +import { environmentPresentations } from "../../state/presentation";
 +import { serverEnvironment } from "../../state/server";
-+import { useUsage } from "../../state/usage";
++import { mergeAnsweredUsage, useUsage } from "../../state/usage";
 +import { formatUpcomingTimestamp } from "../../timestampFormat";
 +import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 +import { ClaudeAI, OpenAI } from "../Icons";
@@ -81,8 +83,121 @@ index 00000000..b78c0abb
 +const UsageCardMetric = Schema.Literals(["cost", "tokens"]);
 +type UsageCardMetric = typeof UsageCardMetric.Type;
 +
-+/** Bars turn red from this share used, whichever way the limits are shown. */
-+const HOT_PERCENT = 80;
++/** Pace thresholds (from claude-mods): ahead of the clock turns amber; >15 pts ahead or ≥90% turns red. */
++type PaceTone = "calm" | "fast" | "alert";
++
++const PACE_ALERT_POINTS = 15;
++const USED_ALERT_PERCENT = 90;
++const FALLBACK_HOT_PERCENT = 80;
++const RUN_OUT_MIN_ELAPSED_MS = 24 * 60 * 60_000;
++const RUN_OUT_MIN_USED = 15;
++const URGENT_RUN_OUT_MS = 24 * 60 * 60_000;
++
++const TONE_COLORS: Readonly<Record<Exclude<PaceTone, "calm">, string>> = {
++  fast: "var(--warning)",
++  alert: "var(--destructive)",
++};
++
++const TONE_RANK: Readonly<Record<PaceTone, number>> = {
++  calm: 0,
++  fast: 1,
++  alert: 2,
++};
++
++function toneTextClass(tone: PaceTone): string {
++  switch (tone) {
++    case "alert":
++      return "text-right font-medium text-destructive tabular-nums";
++    case "fast":
++      return "text-right font-medium text-warning-foreground tabular-nums";
++    default:
++      return "text-right tabular-nums";
++  }
++}
++
++function defaultWindowMinutes(kind: LimitPoolWindow["kind"]): number | undefined {
++  switch (kind) {
++    case "session":
++      return 5 * 60;
++    case "weekly":
++      return 7 * 1440;
++    case "monthly":
++      return 30 * 1440;
++    default:
++      return undefined;
++  }
++}
++
++function windowElapsedPercent(window: LimitPoolWindow, now: number): number | null {
++  if (window.paceRemainingPercent !== null) {
++    return Math.max(0, Math.min(100, 100 - window.paceRemainingPercent));
++  }
++  const next = window.resets.find((reset) => reset.at > now);
++  const minutes = windowMinutes(window) ?? defaultWindowMinutes(window.kind);
++  if (next === undefined || minutes === undefined || minutes <= 0) return null;
++  const spanMs = minutes * 60_000;
++  const leftMs = next.at - now;
++  if (leftMs > spanMs) return null;
++  return Math.max(0, Math.min(100, ((spanMs - leftMs) / spanMs) * 100));
++}
++
++function paceToneOf(used: number, elapsed: number | null, kind: LimitPoolWindow["kind"]): PaceTone {
++  if (used <= 0) return "calm";
++  if (elapsed === null) return used >= FALLBACK_HOT_PERCENT ? "alert" : "calm";
++  const gap = used - elapsed;
++  if (used >= USED_ALERT_PERCENT) return "alert";
++  if (gap > PACE_ALERT_POINTS) {
++    // On day 1 of a weekly window, spending under half the quota is fast pace, not a red alert yet.
++    if (kind === "weekly" && elapsed < 15 && used < 50) return "fast";
++    return "alert";
++  }
++  if (gap > 0) return "fast";
++  return "calm";
++}
++
++interface WeeklyRunOut {
++  readonly at: number;
++  readonly urgent: boolean;
++}
++
++function weeklyRunOutOf(window: LimitPoolWindow, used: number, now: number): WeeklyRunOut | null {
++  if (window.kind !== "weekly") return null;
++  const next = window.resets.find((reset) => reset.at > now);
++  if (next === undefined) return null;
++  const spanMs = (windowMinutes(window) ?? 7 * 1440) * 60_000;
++  const elapsedMs = spanMs - (next.at - now);
++  if (elapsedMs < RUN_OUT_MIN_ELAPSED_MS || used < RUN_OUT_MIN_USED || used >= 100) return null;
++  const runOutAt = now + ((100 - used) / used) * elapsedMs;
++  if (runOutAt >= next.at) return null;
++  return { at: runOutAt, urgent: runOutAt - now <= URGENT_RUN_OUT_MS };
++}
++
++function formatRunOutDayPart(
++  at: number,
++  locale: string,
++  gt: ReturnType<typeof useGT>,
++): { readonly short: string; readonly clock: string } {
++  const date = new Date(at);
++  const hour = date.getHours();
++  const part =
++    hour < 6
++      ? gt({ context: "short part of day, 0h to 6h" })`night`
++      : hour < 12
++        ? gt({ context: "short part of day, 6h to 12h" })`am`
++        : hour < 18
++          ? gt({ context: "short part of day, 12h to 18h" })`pm`
++          : gt({ context: "short part of day, 18h to 24h" })`eve`;
++  let weekday: string;
++  let clock: string;
++  try {
++    weekday = new Intl.DateTimeFormat(locale, { weekday: "short" }).format(date);
++    clock = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(date);
++  } catch {
++    weekday = new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(date);
++    clock = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit" }).format(date);
++  }
++  return { short: `${weekday} ${part}`, clock };
++}
 +
 +/** Each service's own brand colour; Antigravity shows Gemini's blue, the model whose limits it reports. */
 +const DRIVER_COLORS: Readonly<Record<string, string>> = {
@@ -228,6 +343,38 @@ index 00000000..b78c0abb
 +  }
 +}
 +
++function formatResetCountdown(
++  resetAt: number,
++  now: number,
++  gt: ReturnType<typeof useGT>,
++): string | null {
++  const diffMs = resetAt - now;
++  if (diffMs <= 0) return null;
++  const totalMinutes = Math.max(1, Math.ceil(diffMs / 60_000));
++  if (totalMinutes < 60) {
++    return gt({ context: "short reset countdown in minutes" })`${{ minutes: totalMinutes }}m`;
++  }
++  const totalHours = Math.floor(totalMinutes / 60);
++  const remMinutes = totalMinutes % 60;
++  if (totalHours < 24) {
++    if (remMinutes === 0) {
++      return gt({ context: "short reset countdown in whole hours" })`${{ hours: totalHours }}h`;
++    }
++    const mins = String(remMinutes).padStart(2, "0");
++    return gt({
++      context: "short reset countdown in hours and minutes",
++    })`${{ hours: totalHours }}h${{ minutes: mins }}`;
++  }
++  const days = Math.floor(totalHours / 24);
++  const remHours = totalHours % 24;
++  if (remHours === 0) {
++    return gt({ context: "short reset countdown in whole days" })`${{ days }}d`;
++  }
++  return gt({
++    context: "short reset countdown in days and hours",
++  })`${{ days }}d ${{ hours: remHours }}h`;
++}
++
 +function WindowRow({
 +  window,
 +  now,
@@ -240,11 +387,15 @@ index 00000000..b78c0abb
 +  readonly scoped: boolean;
 +}) {
 +  const gt = useGT();
++  const locale = useLocale();
 +  const m = useMessages();
 +  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
 +  const remaining = Math.max(0, Math.min(100, Math.round(window.remainingPercent)));
 +  const used = 100 - remaining;
 +  const displayed = usageLimitDisplayPercent(remaining, showUsed);
++  const elapsed = windowElapsedPercent(window, now);
++  const tone = paceToneOf(used, elapsed, window.kind);
++  const runOut = weeklyRunOutOf(window, used, now);
 +  const minutes = windowMinutes(window);
 +  const scope =
 +    scoped && window.label.includes(" · ") ? window.label.split(" · ").slice(1).join(" · ") : null;
@@ -267,38 +418,79 @@ index 00000000..b78c0abb
 +  // Resets are sorted by time but not filtered: a stale account can sit first.
 +  const next = window.resets.find((reset) => reset.at > now) ?? window.resets.at(-1);
 +  const resetsIn = next ? formatResetsIn(next.member.window, now, m, "in") : null;
++  const resetShort = next ? formatResetCountdown(next.at, now, gt) : null;
 +  const label = window.label;
-+  const tooltip = showUsed
++  const primaryTip = showUsed
 +    ? resetsIn
 +      ? gt`${{ label }}: ${{ used }}% used, ${{ resetsIn }}`
 +      : gt`${{ label }}: ${{ used }}% used`
 +    : resetsIn
 +      ? gt`${{ label }}: ${{ remaining }}% left, ${{ resetsIn }}`
 +      : gt`${{ label }}: ${{ remaining }}% left`;
++  const runOutFormatted = runOut ? formatRunOutDayPart(runOut.at, locale, gt) : null;
++  const paceTip = runOutFormatted
++    ? gt`At this pace, runs out ${{ when: runOutFormatted.short }} (~${{ clock: runOutFormatted.clock }}) before reset`
++    : window.kind === "weekly" && next !== undefined && next.at > now && remaining > 0
++      ? gt`~${{ perDay: Math.round(remaining / Math.max(1, (next.at - now) / (24 * 60 * 60_000))) }}%/day left until reset`
++      : null;
++  const ariaLabel = paceTip ? `${primaryTip}. ${paceTip}` : primaryTip;
 +  return (
-+    <SharedTooltipTrigger
-+      side="right"
-+      label={tooltip}
-+      render={
-+        <div
-+          role="img"
-+          aria-label={tooltip}
-+          className="grid cursor-default grid-cols-[2.5rem_1fr_2.5rem] items-center gap-1.5 text-xs whitespace-nowrap"
-+        />
-+      }
-+    >
-+      <span className="truncate text-muted-foreground tabular-nums">{short}</span>
-+      <LimitBar displayed={displayed} used={used} color={color} />
-+      <span
-+        className={
-+          used >= HOT_PERCENT
-+            ? "text-right text-destructive tabular-nums"
-+            : "text-right tabular-nums"
++    <div className="flex flex-col gap-0.5">
++      <SharedTooltipTrigger
++        side="right"
++        label={
++          paceTip ? (
++            <div className="flex flex-col gap-0.5 text-left tabular-nums">
++              <div>{primaryTip}</div>
++              <div className="text-muted-foreground">{paceTip}</div>
++            </div>
++          ) : (
++            primaryTip
++          )
++        }
++        render={
++          <div
++            role="img"
++            aria-label={ariaLabel}
++            className="grid cursor-default grid-cols-[2.5rem_1fr_auto] items-center gap-1.5 text-xs whitespace-nowrap"
++          />
 +        }
 +      >
-+        {gt`${{ used: displayed }}%`}
-+      </span>
-+    </SharedTooltipTrigger>
++        <span className="truncate text-muted-foreground tabular-nums">{short}</span>
++        <LimitBar
++          displayed={displayed}
++          used={used}
++          elapsed={elapsed}
++          tone={tone}
++          showUsed={showUsed}
++          color={color}
++        />
++        <span className="flex shrink-0 items-center gap-1.5">
++          <span className={`${toneTextClass(tone)} w-9`}>{gt`${{ used: displayed }}%`}</span>
++          <span
++            aria-hidden
++            className={
++              resetShort ? "h-2.5 w-px shrink-0 bg-border" : "h-2.5 w-px shrink-0 bg-transparent"
++            }
++          />
++          <span className="w-10 text-right text-2xs text-muted-foreground tabular-nums">
++            {resetShort ?? ""}
++          </span>
++        </span>
++      </SharedTooltipTrigger>
++      {runOut && runOutFormatted ? (
++        <div
++          className={
++            runOut.urgent
++              ? "flex items-center justify-end gap-1 text-2xs leading-tight text-destructive tabular-nums"
++              : "flex items-center justify-end gap-1 text-2xs leading-tight text-warning-foreground tabular-nums"
++          }
++        >
++          <TriangleAlertIcon aria-hidden className="size-2.5 shrink-0" />
++          <span>{runOutFormatted.short}</span>
++        </div>
++      ) : null}
++    </div>
 +  );
 +}
 +
@@ -306,24 +498,82 @@ index 00000000..b78c0abb
 +  displayed,
 +  used,
 +  color,
++  elapsed = null,
++  tone = "calm",
++  showUsed = true,
++  compact = false,
 +}: {
 +  readonly displayed: number;
 +  readonly used: number;
 +  readonly color: string;
++  readonly elapsed?: number | null;
++  readonly tone?: PaceTone;
++  readonly showUsed?: boolean;
++  readonly compact?: boolean;
 +}) {
-+  const hot = used >= HOT_PERCENT;
++  const fillColor = tone === "calm" ? color : TONE_COLORS[tone];
++  const bar = showUsed ? used : displayed;
++  const clock = elapsed === null ? null : showUsed ? elapsed : 100 - elapsed;
++
++  let solidEnd = bar;
++  let hatchLeft = 0;
++  let hatchWidth = 0;
++  let hatchBackground: string | null = null;
++
++  if (clock !== null) {
++    if (showUsed) {
++      if (clock > bar + 1) {
++        // Behind the clock: grey hatching after the solid bar shows remaining pace margin.
++        solidEnd = bar;
++        hatchLeft = bar;
++        hatchWidth = clock - bar;
++        hatchBackground =
++          "repeating-linear-gradient(-45deg, rgba(127,127,127,0.5) 0 2px, rgba(127,127,127,0.14) 2px 5px)";
++      } else if (bar > clock + 1) {
++        // Ahead of the clock: toned hatching inside the bar highlights usage above pace.
++        solidEnd = clock;
++        hatchLeft = clock;
++        hatchWidth = bar - clock;
++        hatchBackground = `repeating-linear-gradient(-45deg, ${fillColor} 0 2px, color-mix(in srgb, ${fillColor} 28%, transparent) 2px 5px)`;
++      }
++    } else if (bar > clock + 1) {
++      // Remaining mode with margin: hatched cap shows extra quota left above time left.
++      solidEnd = clock;
++      hatchLeft = clock;
++      hatchWidth = bar - clock;
++      hatchBackground = `repeating-linear-gradient(-45deg, ${fillColor} 0 2px, color-mix(in srgb, ${fillColor} 28%, transparent) 2px 5px)`;
++    } else if (clock > bar + 1) {
++      // Remaining mode behind schedule: grey hatching shows the missing pace without faking remaining quota.
++      solidEnd = bar;
++      hatchLeft = bar;
++      hatchWidth = clock - bar;
++      hatchBackground =
++        "repeating-linear-gradient(-45deg, rgba(127,127,127,0.45) 0 2px, rgba(127,127,127,0.12) 2px 5px)";
++    }
++  }
++
 +  return (
-+    <span className="relative block h-1 overflow-hidden rounded-full bg-muted">
-+      {displayed > 0 ? (
++    <span
++      className={
++        compact
++          ? "relative block h-[4px] shrink-0 transform-gpu overflow-hidden rounded-full bg-muted"
++          : "relative block h-[5px] shrink-0 transform-gpu overflow-hidden rounded-full bg-muted"
++      }
++    >
++      {solidEnd > 0 ? (
 +        <span
-+          className={
-+            hot
-+              ? "absolute inset-y-0 left-0 rounded-full bg-destructive"
-+              : "absolute inset-y-0 left-0 rounded-full"
-+          }
-+          style={
-+            hot ? { width: `${displayed}%` } : { width: `${displayed}%`, backgroundColor: color }
-+          }
++          className="absolute inset-y-0 left-0"
++          style={{ width: `${solidEnd}%`, backgroundColor: fillColor }}
++        />
++      ) : null}
++      {hatchWidth > 0 && hatchBackground !== null ? (
++        <span
++          className="absolute inset-y-0"
++          style={{
++            left: `${hatchLeft}%`,
++            width: `${hatchWidth}%`,
++            backgroundImage: hatchBackground,
++          }}
 +        />
 +      ) : null}
 +    </span>
@@ -348,25 +598,46 @@ index 00000000..b78c0abb
 +}
 +
 +/** One line per service: its bars stacked, and the share of the tightest limit. */
-+function CompactLimitRow({ summary }: { readonly summary: LimitSummary }) {
++function CompactLimitRow({
++  summary,
++  now,
++}: {
++  readonly summary: LimitSummary;
++  readonly now: number;
++}) {
 +  const gt = useGT();
++  const locale = useLocale();
 +  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
 +  const color = driverColor(summary.driver);
 +  const rows = summary.windows.map((window) => {
 +    const remaining = Math.max(0, Math.min(100, Math.round(window.remainingPercent)));
++    const used = 100 - remaining;
++    const elapsed = windowElapsedPercent(window, now);
++    const tone = paceToneOf(used, elapsed, window.kind);
++    const runOut = weeklyRunOutOf(window, used, now);
 +    return {
 +      window,
 +      remaining,
-+      used: 100 - remaining,
++      used,
++      elapsed,
++      tone,
++      runOut,
 +      displayed: usageLimitDisplayPercent(remaining, showUsed),
 +    };
 +  });
-+  const tightest = rows.reduce((worst, row) => (row.used > worst.used ? row : worst));
-+  const lines = rows.map(({ window, used, remaining }) => {
++  const tightest = rows.reduce((worst, row) => {
++    const rankDiff = TONE_RANK[row.tone] - TONE_RANK[worst.tone];
++    if (rankDiff !== 0) return rankDiff > 0 ? row : worst;
++    return row.used > worst.used ? row : worst;
++  });
++  const lines = rows.map(({ window, used, remaining, runOut }) => {
 +    const label = window.label;
-+    return showUsed
++    const base = showUsed
 +      ? gt`${{ label }}: ${{ used }}% used`
 +      : gt`${{ label }}: ${{ remaining }}% left`;
++    if (!runOut) return base;
++    const when = formatRunOutDayPart(runOut.at, locale, gt).short;
++    return `${base} · ⚠ ${when}`;
 +  });
 +  return (
 +    <SharedTooltipTrigger
@@ -392,18 +663,19 @@ index 00000000..b78c0abb
 +      <ProviderMark driver={summary.driver} displayName={summary.displayName} />
 +      <span className="flex flex-col gap-0.5">
 +        {rows.map((row) => (
-+          <LimitBar key={row.window.id} displayed={row.displayed} used={row.used} color={color} />
++          <LimitBar
++            key={row.window.id}
++            displayed={row.displayed}
++            used={row.used}
++            elapsed={row.elapsed}
++            tone={row.tone}
++            showUsed={showUsed}
++            color={color}
++            compact
++          />
 +        ))}
 +      </span>
-+      <span
-+        className={
-+          tightest.used >= HOT_PERCENT
-+            ? "text-right text-destructive tabular-nums"
-+            : "text-right tabular-nums"
-+        }
-+      >
-+        {gt`${{ used: tightest.displayed }}%`}
-+      </span>
++      <span className={toneTextClass(tightest.tone)}>{gt`${{ used: tightest.displayed }}%`}</span>
 +    </SharedTooltipTrigger>
 +  );
 +}
@@ -505,7 +777,7 @@ index 00000000..b78c0abb
 +        }
 +      >
 +        <ProviderMark driver={presentation.driverKind} displayName={presentation.label} />
-+        <LimitBar displayed={fill} used={0} color={color} />
++        <LimitBar displayed={fill} used={fill} color={color} compact />
 +        <span className="min-w-10 text-right tabular-nums">{displayValue}</span>
 +      </SharedTooltipTrigger>
 +    );
@@ -534,7 +806,7 @@ index 00000000..b78c0abb
 +        <span className="flex items-center text-muted-foreground">
 +          <InfinityIcon aria-hidden className="size-3.5" />
 +        </span>
-+        <LimitBar displayed={fill} used={0} color={color} />
++        <LimitBar displayed={fill} used={fill} color={color} />
 +        <span className="min-w-10 text-right tabular-nums">{displayValue}</span>
 +      </SharedTooltipTrigger>
 +    </div>
@@ -694,6 +966,19 @@ index 00000000..b78c0abb
 +  }, [sidebarVisible, readableKey, window]);
 +
 +  const today = merged.daily.find((day) => day.day === window.untilDay);
++  const todayEnvironments = shown?.environments ?? environments;
++  const todayMerged = mergeAnsweredUsage(
++    todayEnvironments,
++    (bucket) => bucket.day === window.untilDay,
++  );
++  const todayCacheSavings = todayMerged.costQuality.cacheSavingsUsd;
++  const todayCachedTokens = todayMerged.cachedInputTokens;
++  const todayInputTokens =
++    todayMerged.uncachedInputTokens +
++    todayMerged.cachedInputTokens +
++    todayMerged.cacheCreationTokens;
++  const todayCacheHitPercent =
++    todayInputTokens > 0 ? Math.round((todayCachedTokens / todayInputTokens) * 100) : null;
 +  const todayCost = today?.costUsd ?? 0;
 +  const todayTokens = today?.totalTokens ?? 0;
 +  const todayTotal = metric === "cost" ? todayCost : todayTokens;
@@ -711,6 +996,26 @@ index 00000000..b78c0abb
 +    metric === "cost"
 +      ? gt`${{ tokens: formatTokens(totalTokens, locale) }} tokens`
 +      : gt`${{ money: formatMoney(costUsd, locale) }} · ${{ count: formatCount(totalTokens, locale) }} tokens`;
++  const cacheMoneyLine =
++    todayCacheSavings >= 0.01
++      ? gt`Cache saved today: ${{ money: formatMoney(todayCacheSavings, locale) }}`
++      : null;
++  const cacheTokensLine =
++    todayCachedTokens > 0
++      ? todayCacheHitPercent !== null
++        ? gt`Cache: ${{ tokens: formatTokens(todayCachedTokens, locale) }} read (${{ percent: todayCacheHitPercent }}%)`
++        : gt`Cache: ${{ tokens: formatTokens(todayCachedTokens, locale) }} read`
++      : null;
++  const activeCacheLine =
++    metric === "cost" ? (cacheMoneyLine ?? cacheTokensLine) : (cacheTokensLine ?? cacheMoneyLine);
++  const secondaryCacheLine =
++    metric === "cost"
++      ? cacheMoneyLine
++        ? cacheTokensLine
++        : null
++      : cacheTokensLine
++        ? cacheMoneyLine
++        : null;
 +  const spendProviders = providersWithUsage(merged.providers).toSorted(
 +    (left, right) => todayOf(right) - todayOf(left),
 +  );
@@ -757,6 +1062,9 @@ index 00000000..b78c0abb
 +            label={
 +              <div className="flex flex-col gap-0.5 text-left tabular-nums">
 +                <div>{crossTooltip(todayCost, todayTokens)}</div>
++                {activeCacheLine ? (
++                  <div className="text-muted-foreground">{activeCacheLine}</div>
++                ) : null}
 +                <div className="text-muted-foreground">
 +                  {metric === "cost" ? gt`Show tokens` : gt`Show dollars`}
 +                </div>
@@ -827,7 +1135,7 @@ index 00000000..b78c0abb
 +      <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-2.5 text-sm">
 +        {header}
 +        {limits.map((summary) => (
-+          <CompactLimitRow key={summary.driver} summary={summary} />
++          <CompactLimitRow key={summary.driver} summary={summary} now={now} />
 +        ))}
 +        {unlimitedRows}
 +      </div>
@@ -845,7 +1153,18 @@ index 00000000..b78c0abb
 +            ) : (
 +              <SharedTooltipTrigger
 +                side="right"
-+                label={crossTooltip(todayCost, todayTokens)}
++                label={
++                  (secondaryCacheLine ?? activeCacheLine) ? (
++                    <div className="flex flex-col gap-0.5 text-left tabular-nums">
++                      <div>{crossTooltip(todayCost, todayTokens)}</div>
++                      <div className="text-muted-foreground">
++                        {secondaryCacheLine ?? activeCacheLine}
++                      </div>
++                    </div>
++                  ) : (
++                    crossTooltip(todayCost, todayTokens)
++                  )
++                }
 +                render={
 +                  <div className="min-w-0 cursor-default truncate text-lg leading-none font-semibold tracking-tight tabular-nums" />
 +                }
@@ -858,6 +1177,25 @@ index 00000000..b78c0abb
 +            )}
 +            <SpendMetricToggle metric={metric} onChange={setMetric} />
 +          </div>
++          {!spendLoading && activeCacheLine ? (
++            secondaryCacheLine ? (
++              <SharedTooltipTrigger
++                side="right"
++                label={secondaryCacheLine}
++                render={
++                  <div className="flex min-w-0 cursor-default items-center gap-1 text-xs text-muted-foreground tabular-nums" />
++                }
++              >
++                <ZapIcon aria-hidden className="size-3 shrink-0" />
++                <span className="truncate">{activeCacheLine}</span>
++              </SharedTooltipTrigger>
++            ) : (
++              <div className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground tabular-nums">
++                <ZapIcon aria-hidden className="size-3 shrink-0" />
++                <span className="truncate">{activeCacheLine}</span>
++              </div>
++            )
++          ) : null}
 +          {!spendCollapsed && spendProviders.length > 0 ? (
 +            <div className="flex flex-col gap-1">
 +              {spendProviders.map((provider) => (
