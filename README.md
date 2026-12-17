@@ -6,9 +6,9 @@ An always-visible usage card at the bottom of the [T3 Code](https://github.com/p
 
 ## Screenshots
 
-| Detailed · Used | Detailed · Left | Compact |
+| Detailed · Used ($) | Detailed · Left (Tok) | Compact |
 | --- | --- | --- |
-| ![Detailed card showing the daily spend breakdown and quota used](screenshots/detailed-used.png) | ![Detailed card showing the daily spend breakdown and quota left](screenshots/detailed-left.png) | ![Compact card showing total daily spend and one row per provider](screenshots/compact.png) |
+| ![Detailed card in dollar mode showing daily spend, cache savings, pace-hatched bars, 7d run-out alerts, and per-bar reset timers](screenshots/detailed-used.png) | ![Detailed card in token mode showing cached tokens read, remaining limits with pace hatching, and per-bar reset timers](screenshots/detailed-left.png) | ![Compact card showing total daily spend and stacked pace-hatched bars per provider](screenshots/compact.png) |
 
 ## Features
 
