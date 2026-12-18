@@ -161,6 +161,13 @@
         "hours"
       ],
       "h"
+    ],
+    "7190b03bdae00e84": [
+      "At this pace, runs out around ",
+      [
+        "clock"
+      ],
+      " before reset"
     ]
   },
   "fr": {
@@ -326,6 +333,13 @@
         "hours"
       ],
       "h"
+    ],
+    "7190b03bdae00e84": [
+      "À ce rythme, à court vers ",
+      [
+        "clock"
+      ],
+      " avant la remise à zéro"
     ]
   }
 }
