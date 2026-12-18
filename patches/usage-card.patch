@@ -20,7 +20,7 @@ index 41d7914b..13dabdb3 100644
    );
 diff --git a/apps/web/src/components/sidebar/SidebarUsageCard.tsx b/apps/web/src/components/sidebar/SidebarUsageCard.tsx
 new file mode 100644
-index 00000000..75115bfb
+index 00000000..8bd1b74a
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarUsageCard.tsx
 @@ -0,0 +1,1215 @@
@@ -83,7 +83,7 @@ index 00000000..75115bfb
 +const UsageCardMetric = Schema.Literals(["cost", "tokens"]);
 +type UsageCardMetric = typeof UsageCardMetric.Type;
 +
-+/** Pace thresholds (from claude-mods): ahead of the clock turns amber; >15 pts ahead or ≥90% turns red. */
++/** Pace tightness (from claude-mods), used to pick which limit the compact row reports. */
 +type PaceTone = "calm" | "fast" | "alert";
 +
 +const PACE_ALERT_POINTS = 15;
@@ -93,26 +93,17 @@ index 00000000..75115bfb
 +const RUN_OUT_MIN_USED = 15;
 +const URGENT_RUN_OUT_MS = 24 * 60 * 60_000;
 +
-+const TONE_COLORS: Readonly<Record<Exclude<PaceTone, "calm">, string>> = {
-+  fast: "var(--warning)",
-+  alert: "var(--destructive)",
-+};
-+
 +const TONE_RANK: Readonly<Record<PaceTone, number>> = {
 +  calm: 0,
 +  fast: 1,
 +  alert: 2,
 +};
 +
-+function toneTextClass(tone: PaceTone): string {
-+  switch (tone) {
-+    case "alert":
-+      return "text-right font-medium text-destructive tabular-nums";
-+    case "fast":
-+      return "text-right font-medium text-warning-foreground tabular-nums";
-+    default:
-+      return "text-right tabular-nums";
-+  }
++/** Bars keep the provider color; only a nearly spent limit turns its percentage red. */
++function percentTextClass(used: number): string {
++  return used >= USED_ALERT_PERCENT
++    ? "text-right font-medium text-destructive tabular-nums"
++    : "text-right tabular-nums";
 +}
 +
 +function defaultWindowMinutes(kind: LimitPoolWindow["kind"]): number | undefined {
@@ -394,7 +385,6 @@ index 00000000..75115bfb
 +  const used = 100 - remaining;
 +  const displayed = usageLimitDisplayPercent(remaining, showUsed);
 +  const elapsed = windowElapsedPercent(window, now);
-+  const tone = paceToneOf(used, elapsed, window.kind);
 +  const runOut = weeklyRunOutOf(window, used, now);
 +  const minutes = windowMinutes(window);
 +  const scope =
@@ -461,12 +451,11 @@ index 00000000..75115bfb
 +          displayed={displayed}
 +          used={used}
 +          elapsed={elapsed}
-+          tone={tone}
 +          showUsed={showUsed}
 +          color={color}
 +        />
 +        <span className="flex shrink-0 items-center gap-1.5">
-+          <span className={`${toneTextClass(tone)} w-9`}>{gt`${{ used: displayed }}%`}</span>
++          <span className={`${percentTextClass(used)} w-9`}>{gt`${{ used: displayed }}%`}</span>
 +          <span
 +            aria-hidden
 +            className={
@@ -494,12 +483,22 @@ index 00000000..75115bfb
 +  );
 +}
 +
++/**
++ * Hatching in the provider color. Ink-colored providers (Codex follows the theme's text color)
++ * get lighter stripes so their hatching weighs as much as a colored provider's.
++ */
++function providerHatch(color: string): string {
++  const ink = color.includes("foreground");
++  const stripe = ink ? `color-mix(in srgb, ${color} 55%, transparent)` : color;
++  const gap = `color-mix(in srgb, ${color} ${ink ? 14 : 28}%, transparent)`;
++  return `repeating-linear-gradient(-45deg, ${stripe} 0 2px, ${gap} 2px 5px)`;
++}
++
 +function LimitBar({
 +  displayed,
 +  used,
 +  color,
 +  elapsed = null,
-+  tone = "calm",
 +  showUsed = true,
 +  compact = false,
 +}: {
@@ -507,11 +506,11 @@ index 00000000..75115bfb
 +  readonly used: number;
 +  readonly color: string;
 +  readonly elapsed?: number | null;
-+  readonly tone?: PaceTone;
 +  readonly showUsed?: boolean;
 +  readonly compact?: boolean;
 +}) {
-+  const fillColor = tone === "calm" ? color : TONE_COLORS[tone];
++  // Pace shows through the hatching, never by recoloring the bar: each provider keeps its color.
++  const fillColor = color;
 +  const bar = showUsed ? used : displayed;
 +  const clock = elapsed === null ? null : showUsed ? elapsed : 100 - elapsed;
 +
@@ -530,18 +529,18 @@ index 00000000..75115bfb
 +        hatchBackground =
 +          "repeating-linear-gradient(-45deg, rgba(127,127,127,0.5) 0 2px, rgba(127,127,127,0.14) 2px 5px)";
 +      } else if (bar > clock + 1) {
-+        // Ahead of the clock: toned hatching inside the bar highlights usage above pace.
++        // Ahead of the clock: hatching in the provider color marks usage above pace.
 +        solidEnd = clock;
 +        hatchLeft = clock;
 +        hatchWidth = bar - clock;
-+        hatchBackground = `repeating-linear-gradient(-45deg, ${fillColor} 0 2px, color-mix(in srgb, ${fillColor} 28%, transparent) 2px 5px)`;
++        hatchBackground = providerHatch(fillColor);
 +      }
 +    } else if (bar > clock + 1) {
 +      // Remaining mode with margin: hatched cap shows extra quota left above time left.
 +      solidEnd = clock;
 +      hatchLeft = clock;
 +      hatchWidth = bar - clock;
-+      hatchBackground = `repeating-linear-gradient(-45deg, ${fillColor} 0 2px, color-mix(in srgb, ${fillColor} 28%, transparent) 2px 5px)`;
++      hatchBackground = providerHatch(fillColor);
 +    } else if (clock > bar + 1) {
 +      // Remaining mode behind schedule: grey hatching shows the missing pace without faking remaining quota.
 +      solidEnd = bar;
@@ -668,14 +667,15 @@ index 00000000..75115bfb
 +            displayed={row.displayed}
 +            used={row.used}
 +            elapsed={row.elapsed}
-+            tone={row.tone}
 +            showUsed={showUsed}
 +            color={color}
 +            compact
 +          />
 +        ))}
 +      </span>
-+      <span className={toneTextClass(tightest.tone)}>{gt`${{ used: tightest.displayed }}%`}</span>
++      <span
++        className={percentTextClass(tightest.used)}
++      >{gt`${{ used: tightest.displayed }}%`}</span>
 +    </SharedTooltipTrigger>
 +  );
 +}
