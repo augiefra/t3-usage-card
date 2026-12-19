@@ -1,8 +1,8 @@
 diff --git a/apps/web/src/components/sidebar/SidebarChrome.tsx b/apps/web/src/components/sidebar/SidebarChrome.tsx
-index 41d7914b..13dabdb3 100644
+index 28c7d064b..5817a3ec8 100644
 --- a/apps/web/src/components/sidebar/SidebarChrome.tsx
 +++ b/apps/web/src/components/sidebar/SidebarChrome.tsx
-@@ -38,6 +38,7 @@ import { readIssueListPreferences } from "../issue/issueListPreferences";
+@@ -39,6 +39,7 @@ import { readIssueListPreferences } from "../issue/issueListPreferences";
  import { IssueGlyph } from "../issue/issuePresentation";
  import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
  import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
@@ -10,20 +10,20 @@ index 41d7914b..13dabdb3 100644
  import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
  import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
  import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
-@@ -326,6 +327,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+@@ -343,6 +344,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
          <SidebarProviderUpdatePill />
          <SidebarUpdateArchitectureWarning />
        </div>
 +      <SidebarUsageCard />
-       <SidebarUtilityMenu />
-     </SidebarFooter>
-   );
+       <div className={cn(isElectron && "drag-region")}>
+         <SidebarUtilityMenu />
+       </div>
 diff --git a/apps/web/src/components/sidebar/SidebarUsageCard.tsx b/apps/web/src/components/sidebar/SidebarUsageCard.tsx
 new file mode 100644
-index 00000000..91b2ab03
+index 000000000..e096dba3e
 --- /dev/null
 +++ b/apps/web/src/components/sidebar/SidebarUsageCard.tsx
-@@ -0,0 +1,1183 @@
+@@ -0,0 +1,1202 @@
 +import { useAtomValue } from "@effect/atom-react";
 +import {
 +  PROVIDER_DISPLAY_NAMES,
@@ -32,6 +32,7 @@ index 00000000..91b2ab03
 +  type UsageSummaryInput,
 +} from "@t3tools/contracts";
 +import { environmentIdsKey, usageSummaryInput } from "@t3tools/client-runtime/state/usage";
++import { mergeAnsweredUsage } from "@t3tools/client-runtime/state/usage-selection";
 +import { useNowMinute } from "../../hooks/useNowMinute";
 +import { useLocalStorage } from "../../hooks/useLocalStorage";
 +import { usePrimarySettings } from "../../hooks/useSettings";
@@ -62,7 +63,7 @@ index 00000000..91b2ab03
 +import { appAtomRegistry } from "../../rpc/atomRegistry";
 +import { environmentPresentations } from "../../state/presentation";
 +import { serverEnvironment } from "../../state/server";
-+import { mergeAnsweredUsage, useUsage } from "../../state/usage";
++import { useUsage } from "../../state/usage";
 +import { formatUpcomingTimestamp } from "../../timestampFormat";
 +import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 +import { ClaudeAI, OpenAI } from "../Icons";
@@ -265,28 +266,39 @@ index 00000000..91b2ab03
 +  readonly scopedIds: ReadonlySet<string>;
 +}
 +
-+/** Antigravity reports Gemini and third-party pools side by side; only Gemini's is its own. */
-+function relevantWindows(pool: LimitPool): readonly LimitPoolWindow[] {
-+  const windows = displayLimitWindows(pool);
-+  if (pool.driver !== "antigravity") return windows;
-+  const gemini = windows.filter(
-+    (window) =>
-+      window.id.toLowerCase().startsWith("gemini") ||
-+      window.label.toLowerCase().startsWith("gemini"),
++function isAntigravityGeminiWindow(window: LimitPoolWindow): boolean {
++  return (
++    window.id.toLowerCase().startsWith("gemini") || window.label.toLowerCase().startsWith("gemini")
 +  );
-+  return gemini.length > 0 ? gemini : windows;
++}
++
++function isAntigravityThirdPartyWindow(window: LimitPoolWindow): boolean {
++  const id = window.id.toLowerCase();
++  const label = window.label.toLowerCase();
++  return id.startsWith("3p-") || label.startsWith("claude and gpt");
 +}
 +
 +function summarize(pool: LimitPool): LimitSummary | null {
-+  const all = relevantWindows(pool);
-+  const session = all.find((window) => window.kind === "session");
-+  const weekly = all.find((window) => window.kind === "weekly");
++  const all = displayLimitWindows(pool);
++  // Antigravity reports Gemini and third-party (Claude & GPT) pools side by side:
++  // keep Gemini as the primary 5h/7d pair and surface Claude & GPT right below like per-model limits.
++  const primary =
++    pool.driver === "antigravity"
++      ? (() => {
++          const gemini = all.filter(isAntigravityGeminiWindow);
++          return gemini.length > 0 ? gemini : all;
++        })()
++      : all;
++  const session = primary.find((window) => window.kind === "session");
++  const weekly = primary.find((window) => window.kind === "weekly");
 +  // Cursor and some Codex plans only report a monthly window.
-+  const monthly = session || weekly ? undefined : all.find((window) => window.kind === "monthly");
-+  // Per-model limits such as Claude's "Weekly · Fable" can run out before the shared one.
++  const monthly =
++    session || weekly ? undefined : primary.find((window) => window.kind === "monthly");
++  // Per-model / secondary-pool limits such as Claude's "Weekly · Fable" or Antigravity's
++  // "Claude and GPT models · Weekly" (shown as "Opus") can run out independently from primary windows.
 +  const scoped =
 +    pool.driver === "antigravity"
-+      ? []
++      ? all.filter((window) => window.kind === "weekly" && isAntigravityThirdPartyWindow(window))
 +      : all.filter(
 +          (window) =>
 +            window !== session &&
@@ -382,13 +394,16 @@ index 00000000..91b2ab03
 +  })`${{ days }}d ${{ hours: remHours }}h`;
 +}
 +
-+/** The row's short label: the scope of a per-model limit ("Fable"), else the window length. */
++/** The row's short label: the scope of a per-model limit ("Fable", "Opus"), else the window length. */
 +function windowShortLabel(
 +  window: LimitPoolWindow,
 +  scoped: boolean,
 +  gt: ReturnType<typeof useGT>,
 +): string {
 +  const minutes = windowMinutes(window);
++  if (scoped && isAntigravityThirdPartyWindow(window)) {
++    return gt({ context: "short label for Antigravity third-party weekly limit" })`Opus`;
++  }
 +  const scope =
 +    scoped && window.label.includes(" · ") ? window.label.split(" · ").slice(1).join(" · ") : null;
 +  return scope !== null
@@ -543,7 +558,11 @@ index 00000000..91b2ab03
 +      {used > 0 && !full ? (
 +        <span
 +          className="absolute inset-y-0 left-0 rounded-full"
-+          style={{ width: `${used}%`, backgroundColor: color }}
++          style={{
++            width: `${used}%`,
++            minWidth: compact ? "4px" : "5px",
++            backgroundColor: color,
++          }}
 +        />
 +      ) : null}
 +    </span>

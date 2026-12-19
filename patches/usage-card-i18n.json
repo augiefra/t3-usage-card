@@ -160,7 +160,8 @@
       ],
       " before reset"
     ],
-    "f5a517fb4bad7b56": "blocked"
+    "f5a517fb4bad7b56": "blocked",
+    "496c16a2aefe036c": "Opus"
   },
   "fr": {
     "46abdabeb96abccd": [
@@ -324,6 +325,7 @@
       ],
       " avant la remise à zéro"
     ],
-    "f5a517fb4bad7b56": "bloqué"
+    "f5a517fb4bad7b56": "bloqué",
+    "496c16a2aefe036c": "Opus"
   }
 }
